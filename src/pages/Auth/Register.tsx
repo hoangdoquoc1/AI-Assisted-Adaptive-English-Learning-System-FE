@@ -71,15 +71,11 @@ const Register: React.FC = () => {
 
     setIsLoading(true);
     try {
-      // Send both camelCase and PascalCase keys to be safe regardless of
-      // whether the ASP.NET Core backend has case-sensitive JSON binding.
       const registerPayload = {
-        // camelCase (default ASP.NET Core JSON policy)
         username,
         email,
         password,
         fullName,
-        // PascalCase (strict JSON policy or legacy DTOs)
         Username: username,
         Email: email,
         Password: password,
@@ -87,11 +83,7 @@ const Register: React.FC = () => {
       };
 
       console.log('[Register] Submitting payload to:', '/auth/register');
-      console.log('[Register] Payload:', registerPayload);
-      console.log('[Register] Base URL:', import.meta.env.VITE_API_URL || 'https://localhost:7033/api');
-
       const response = await apiClient.post<ApiResponse<any>>('/auth/register', registerPayload);
-      console.log('[Register] Response:', response.status, response.data);
 
       const { success, message, errors: apiErrors } = response.data;
 
@@ -101,23 +93,14 @@ const Register: React.FC = () => {
           navigate('/login');
         }, 2500);
       } else {
-        // Surface the first validation error or the top-level message
         const errText = (Array.isArray(apiErrors) && apiErrors.length > 0)
           ? apiErrors[0]
           : message || 'Đăng ký tài khoản thất bại';
         setErrorMsg(errText);
       }
     } catch (err: any) {
-      // ── Full diagnostic dump so we can tell CORS vs 400 vs 500 immediately
       console.error('[Register] Error object:', err);
-      console.error('[Register] err.response?.status:', err.response?.status);
-      console.error('[Register] err.response?.headers:', err.response?.headers);
-      console.error('[Register] err.response?.data:', err.response?.data);
-      console.error('[Register] err.message:', err.message);
-
-      // ── Extract the most specific message available
       if (err.response?.data?.errors) {
-        // Extract and join all detailed validation field errors from .NET API response
         const errorMsgs = Object.values(err.response.data.errors).flat().join(", ");
         setErrorMsg(errorMsgs);
       } else if (err.response?.data?.message) {
@@ -137,57 +120,58 @@ const Register: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Hiệu ứng nền mờ (Decorative ambient gradients) */}
-      <div className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-indigo-600/10 blur-3xl"></div>
-      <div className="absolute bottom-1/4 right-1/4 translate-x-1/2 translate-y-1/2 w-96 h-96 rounded-full bg-purple-600/10 blur-3xl"></div>
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden text-slate-900">
+      {/* Ambient gradients */}
+      <div className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-teal-600/5 blur-3xl"></div>
+      <div className="absolute bottom-1/4 right-1/4 translate-x-1/2 translate-y-1/2 w-96 h-96 rounded-full bg-emerald-600/5 blur-3xl"></div>
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
         <div className="flex justify-center">
-          <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-purple-500 to-indigo-500 flex items-center justify-center font-bold text-white shadow-xl shadow-purple-500/20 text-2xl">
+          <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-600 flex items-center justify-center font-bold text-white shadow-md text-2xl">
             AE
           </div>
         </div>
-        <h2 className="mt-6 text-center text-3xl font-extrabold bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+        <h2 className="mt-6 text-center text-3xl font-extrabold text-slate-900 tracking-tight">
           Đăng Ký Tài Khoản
         </h2>
-        <p className="mt-2 text-center text-sm text-slate-400">
-          Khởi đầu hành trình học tiếng Anh cá nhân hóa bằng công nghệ thích ứng AI
+        <p className="mt-2 text-center text-sm text-slate-500">
+          Khởi đầu hành trình học tiếng Anh cá nhân hóa bằng công nghệ thích ứng
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10 px-4 sm:px-0">
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl backdrop-blur-md bg-opacity-70">
-          
+        <div className="bg-white border border-slate-100 rounded-3xl p-8 shadow-xl shadow-slate-200/50">
+
           {successMsg ? (
             <div className="p-6 text-center space-y-4">
-              <div className="mx-auto w-12 h-12 bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 rounded-2xl flex items-center justify-center">
+              <div className="mx-auto w-12 h-12 bg-emerald-500/10 text-emerald-650 border border-emerald-500/20 rounded-2xl flex items-center justify-center">
                 <CheckCircle2 className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-slate-100">Đăng Ký Hoàn Tất</h3>
-              <p className="text-sm text-slate-400 leading-relaxed font-medium">
+              <h3 className="text-lg font-bold text-slate-900">Đăng Ký Hoàn Tất</h3>
+              <p className="text-sm text-slate-500 leading-relaxed font-medium">
                 {successMsg}
               </p>
               <div className="flex justify-center">
-                <Loader className="animate-spin h-5 w-5 text-purple-400" />
+                <Loader className="animate-spin h-5 w-5 text-teal-600" />
               </div>
             </div>
           ) : (
             <form className="space-y-5" onSubmit={handleRegister}>
               {errorMsg && (
-                <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/25 flex items-start gap-3">
-                  <AlertCircle className="text-red-400 h-5 w-5 mt-0.5 shrink-0" />
-                  <span className="text-xs text-red-300 leading-relaxed font-medium">{errorMsg}</span>
+                <div className="p-4 rounded-xl bg-red-50 border border-red-100 flex items-start gap-3">
+                  <AlertCircle className="text-red-500 h-5 w-5 mt-0.5 shrink-0" />
+                  <span className="text-xs text-red-800 leading-relaxed font-medium">{errorMsg}</span>
                 </div>
               )}
 
-              <div>
-                <label htmlFor="username" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              {/* Username field */}
+              <div className="space-y-1.5">
+                <label htmlFor="username" className="block text-xs font-semibold text-slate-700 tracking-wide">
                   Tên đăng nhập
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <User className="h-4 w-4" />
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <User className="h-4.5 w-4.5" />
                   </div>
                   <input
                     id="username"
@@ -196,24 +180,25 @@ const Register: React.FC = () => {
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className={`w-full bg-slate-950 border rounded-xl pl-10 pr-4 py-3 text-slate-100 placeholder-slate-650 focus:outline-none focus:border-purple-500 transition-colors text-sm ${
-                      errors.username ? 'border-red-500/50' : 'border-slate-800'
+                    className={`w-full bg-white border rounded-xl pl-11 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 text-sm active:scale-[0.99] ${
+                      errors.username ? 'border-red-400' : 'border-slate-200'
                     }`}
                     placeholder="Nhập tên đăng nhập..."
                   />
                 </div>
                 {errors.username && (
-                  <p className="mt-1.5 text-xs text-red-400 font-semibold">{errors.username}</p>
+                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.username}</p>
                 )}
               </div>
 
-              <div>
-                <label htmlFor="fullName" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              {/* FullName field */}
+              <div className="space-y-1.5">
+                <label htmlFor="fullName" className="block text-xs font-semibold text-slate-700 tracking-wide">
                   Họ và tên
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <User className="h-4 w-4" />
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <User className="h-4.5 w-4.5" />
                   </div>
                   <input
                     id="fullName"
@@ -222,24 +207,25 @@ const Register: React.FC = () => {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className={`w-full bg-slate-950 border rounded-xl pl-10 pr-4 py-3 text-slate-100 placeholder-slate-650 focus:outline-none focus:border-purple-500 transition-colors text-sm ${
-                      errors.fullName ? 'border-red-500/50' : 'border-slate-800'
+                    className={`w-full bg-white border rounded-xl pl-11 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 text-sm active:scale-[0.99] ${
+                      errors.fullName ? 'border-red-400' : 'border-slate-200'
                     }`}
                     placeholder="Nhập họ và tên..."
                   />
                 </div>
                 {errors.fullName && (
-                  <p className="mt-1.5 text-xs text-red-400 font-semibold">{errors.fullName}</p>
+                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.fullName}</p>
                 )}
               </div>
 
-              <div>
-                <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              {/* Email field */}
+              <div className="space-y-1.5">
+                <label htmlFor="email" className="block text-xs font-semibold text-slate-700 tracking-wide">
                   Địa chỉ email
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <Mail className="h-4 w-4" />
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <Mail className="h-4.5 w-4.5" />
                   </div>
                   <input
                     id="email"
@@ -249,24 +235,25 @@ const Register: React.FC = () => {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className={`w-full bg-slate-950 border rounded-xl pl-10 pr-4 py-3 text-slate-100 placeholder-slate-650 focus:outline-none focus:border-purple-500 transition-colors text-sm ${
-                      errors.email ? 'border-red-500/50' : 'border-slate-800'
+                    className={`w-full bg-white border rounded-xl pl-11 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 text-sm active:scale-[0.99] ${
+                      errors.email ? 'border-red-400' : 'border-slate-200'
                     }`}
                     placeholder="ban@vidu.com"
                   />
                 </div>
                 {errors.email && (
-                  <p className="mt-1.5 text-xs text-red-400 font-semibold">{errors.email}</p>
+                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.email}</p>
                 )}
               </div>
 
-              <div>
-                <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              {/* Password field */}
+              <div className="space-y-1.5">
+                <label htmlFor="password" className="block text-xs font-semibold text-slate-700 tracking-wide">
                   Mật khẩu
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <Lock className="h-4 w-4" />
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <Lock className="h-4.5 w-4.5" />
                   </div>
                   <input
                     id="password"
@@ -275,31 +262,32 @@ const Register: React.FC = () => {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className={`w-full bg-slate-950 border rounded-xl pl-10 pr-10 py-3 text-slate-100 placeholder-slate-650 focus:outline-none focus:border-purple-500 transition-colors text-sm ${
-                      errors.password ? 'border-red-500/50' : 'border-slate-800'
+                    className={`w-full bg-white border rounded-xl pl-11 pr-10 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 text-sm active:scale-[0.99] ${
+                      errors.password ? 'border-red-400' : 'border-slate-200'
                     }`}
                     placeholder="••••••••"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-slate-300"
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-650 active:scale-[0.99] transition-all duration-200"
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
                   </button>
                 </div>
                 {errors.password && (
-                  <p className="mt-1.5 text-xs text-red-400 font-semibold">{errors.password}</p>
+                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.password}</p>
                 )}
               </div>
 
-              <div>
-                <label htmlFor="confirmPassword" className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              {/* ConfirmPassword field */}
+              <div className="space-y-1.5">
+                <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-700 tracking-wide">
                   Xác nhận mật khẩu
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <Lock className="h-4 w-4" />
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <Lock className="h-4.5 w-4.5" />
                   </div>
                   <input
                     id="confirmPassword"
@@ -308,29 +296,30 @@ const Register: React.FC = () => {
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className={`w-full bg-slate-950 border rounded-xl pl-10 pr-10 py-3 text-slate-100 placeholder-slate-650 focus:outline-none focus:border-purple-500 transition-colors text-sm ${
-                      errors.confirmPassword ? 'border-red-500/50' : 'border-slate-800'
+                    className={`w-full bg-white border rounded-xl pl-11 pr-10 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 text-sm active:scale-[0.99] ${
+                      errors.confirmPassword ? 'border-red-400' : 'border-slate-200'
                     }`}
                     placeholder="••••••••"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-slate-300"
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-650 active:scale-[0.99] transition-all duration-200"
                   >
-                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showConfirmPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
                   </button>
                 </div>
                 {errors.confirmPassword && (
-                  <p className="mt-1.5 text-xs text-red-400 font-semibold">{errors.confirmPassword}</p>
+                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.confirmPassword}</p>
                 )}
               </div>
 
+              {/* Submit btn */}
               <div>
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full py-3.5 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-sm transition-all focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-purple-600/20 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm transition-all duration-200 hover:shadow-lg hover:shadow-teal-600/10 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isLoading ? (
                     <>
@@ -346,9 +335,9 @@ const Register: React.FC = () => {
           )}
 
           {!successMsg && (
-            <div className="mt-6 border-t border-slate-800 pt-6 text-center text-sm">
-              <span className="text-slate-400">Đã có tài khoản? </span>
-              <Link to="/login" className="font-semibold text-purple-400 hover:text-purple-300">
+            <div className="mt-6 border-t border-slate-100 pt-6 text-center text-sm">
+              <span className="text-slate-500">Đã có tài khoản? </span>
+              <Link to="/login" className="font-semibold text-teal-600 hover:text-teal-750 transition-colors duration-200">
                 Đăng nhập tại đây
               </Link>
             </div>

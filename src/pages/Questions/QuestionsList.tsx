@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  ClipboardCheck, Search, Plus, X, HelpCircle, 
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  ClipboardCheck, Search, Plus, X, HelpCircle,
   Filter, AlertCircle, Save, AlertTriangle, ArrowLeft,
-  Edit2, Trash2, ChevronDown, ChevronUp, Check 
+  Edit2, Trash2, ChevronDown, ChevronUp, Check
 } from 'lucide-react';
 import apiClient from '../../api/apiClient';
 import type { ApiResponse } from '../../types';
@@ -17,6 +17,7 @@ interface QuestionItem {
   id: number;
   quizId: number;
   content: string;
+  readingText: string;
   skill: string;
   topic: string;
   level: string;
@@ -38,7 +39,8 @@ interface QuizItem {
 
 interface BatchQuestionInput {
   content: string;
-  skill: 'Grammar' | 'Listening' | 'Reading';
+  readingText: string;
+  skill: 'Grammar' | 'Vocabulary' | 'Reading';
   topic: string;
   optA: string;
   optB: string;
@@ -73,14 +75,14 @@ const QuestionsList: React.FC = () => {
   // Data lists
   const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
-  
+
   // Navigation & UI control states
   const [selectedQuizId, setSelectedQuizId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSkill, setSelectedSkill] = useState<string>('All');
-  
+
   // Modals visibility
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
   const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
@@ -98,8 +100,9 @@ const QuestionsList: React.FC = () => {
 
   // Form states - Single Question Edit
   const [newQText, setNewQText] = useState('');
+  const [newQReadingText, setNewQReadingText] = useState('');
   const [newQLevel, setNewQLevel] = useState<'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' | 'PlacementTest'>('B1');
-  const [newQSkill, setNewQSkill] = useState<'Grammar' | 'Listening' | 'Reading'>('Grammar');
+  const [newQSkill, setNewQSkill] = useState<'Grammar' | 'Vocabulary' | 'Reading'>('Grammar');
   const [newQTopic, setNewQTopic] = useState('');
   const [optA, setOptA] = useState('');
   const [optB, setOptB] = useState('');
@@ -117,6 +120,7 @@ const QuestionsList: React.FC = () => {
   const [batchQuestions, setBatchQuestions] = useState<BatchQuestionInput[]>([
     {
       content: '',
+      readingText: '',
       skill: 'Grammar',
       topic: '',
       optA: '',
@@ -129,13 +133,8 @@ const QuestionsList: React.FC = () => {
     }
   ]);
 
-  // Load initial data
-  useEffect(() => {
-    loadAllData();
-  }, []);
-
-  const loadAllData = async () => {
-    setIsLoading(true);
+  const loadAllData = useCallback(async (showLoading = true) => {
+    if (showLoading) setIsLoading(true);
     setErrorMsg(null);
     try {
       const [quizzesRes, questionsRes] = await Promise.all([
@@ -153,9 +152,26 @@ const QuestionsList: React.FC = () => {
       console.error(err);
       setErrorMsg('Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.');
     } finally {
-      setIsLoading(false);
+      if (showLoading) setIsLoading(false);
     }
-  };
+  }, []);
+
+  // Load initial data
+  useEffect(() => {
+    loadAllData(true);
+  }, [loadAllData]);
+
+  useEffect(() => {
+    const handleCrudUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      const { entity } = customEvent.detail || {};
+      if (entity === 'Question' || entity === 'Quiz') {
+        loadAllData(false);
+      }
+    };
+    window.addEventListener('crud:update', handleCrudUpdate);
+    return () => window.removeEventListener('crud:update', handleCrudUpdate);
+  }, [loadAllData]);
 
   // Submit or update Quiz Package
   const handleSaveQuiz = async (e: React.FormEvent) => {
@@ -250,6 +266,10 @@ const QuestionsList: React.FC = () => {
         setQFormError('Vui lòng điền đầy đủ nội dung câu hỏi, chủ đề, đáp án và giải thích.');
         return;
       }
+      if (newQSkill === 'Reading' && !newQReadingText.trim()) {
+        setQFormError('Vui lòng nhập nội dung bài đọc cho câu hỏi đọc hiểu.');
+        return;
+      }
 
       const opts = [optA.trim(), optB.trim(), optC.trim(), optD.trim()];
       const correctAnswerText = opts[correctIdx];
@@ -257,6 +277,7 @@ const QuestionsList: React.FC = () => {
       const payload = {
         quizId: selectedQuizId,
         content: newQText.trim(),
+        readingText: newQSkill === 'Reading' ? newQReadingText.trim() : null,
         skill: skillMapping[newQSkill],
         topic: newQTopic.trim(),
         level: levelMapping[newQLevel],
@@ -286,12 +307,19 @@ const QuestionsList: React.FC = () => {
       }
     } else {
       // Batch questions creation
-      const hasInvalid = batchQuestions.some(bq => 
-        !bq.content.trim() || !bq.optA.trim() || !bq.optB.trim() || !bq.optC.trim() || !bq.optD.trim() || !bq.explanation.trim() || !bq.topic.trim()
+      const hasInvalid = batchQuestions.some(bq =>
+        !bq.content.trim() ||
+        !bq.optA.trim() ||
+        !bq.optB.trim() ||
+        !bq.optC.trim() ||
+        !bq.optD.trim() ||
+        !bq.explanation.trim() ||
+        !bq.topic.trim() ||
+        (bq.skill === 'Reading' && !bq.readingText.trim())
       );
 
       if (hasInvalid) {
-        setQFormError('Vui lòng điền đầy đủ tất cả các trường cho mọi câu hỏi trong danh sách.');
+        setQFormError('Vui lòng điền đầy đủ tất cả các trường cho mọi câu hỏi trong danh sách (bao gồm bài đọc nếu là kỹ năng đọc hiểu).');
         return;
       }
 
@@ -299,6 +327,7 @@ const QuestionsList: React.FC = () => {
         const opts = [bq.optA.trim(), bq.optB.trim(), bq.optC.trim(), bq.optD.trim()];
         return {
           content: bq.content.trim(),
+          readingText: bq.skill === 'Reading' ? bq.readingText.trim() : null,
           skill: skillMapping[bq.skill],
           topic: bq.topic.trim(),
           level: levelMapping[newQLevel],
@@ -313,7 +342,6 @@ const QuestionsList: React.FC = () => {
       try {
         const response = await apiClient.post<ApiResponse<boolean>>(`/quizzes/${selectedQuizId}/questions`, payload);
         if (response.data.success) {
-          // Re-fetch questions to reflect addition
           const questionsRes = await apiClient.get<ApiResponse<QuestionItem[]>>('/questions');
           if (questionsRes.data.success) {
             setQuestions(questionsRes.data.data || []);
@@ -333,6 +361,7 @@ const QuestionsList: React.FC = () => {
     setIsQuestionEditMode(true);
     setEditingQuestionId(q.id);
     setNewQText(q.content);
+    setNewQReadingText(q.readingText || '');
     setNewQLevel(q.level as any);
     setNewQSkill(q.skill as any);
     setNewQTopic(q.topic);
@@ -380,6 +409,7 @@ const QuestionsList: React.FC = () => {
 
   const resetQuestionForm = () => {
     setNewQText('');
+    setNewQReadingText('');
     setNewQLevel('B1');
     setNewQSkill('Grammar');
     setNewQTopic('');
@@ -396,6 +426,7 @@ const QuestionsList: React.FC = () => {
     setBatchQuestions([
       {
         content: '',
+        readingText: '',
         skill: 'Grammar',
         topic: '',
         optA: '',
@@ -427,9 +458,9 @@ const QuestionsList: React.FC = () => {
     const explanationText = q.explanation || '';
     const topicText = q.topic || '';
 
-    const matchesSearch = contentText.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          explanationText.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          topicText.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = contentText.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      explanationText.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      topicText.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesSkill = selectedSkill === 'All' || q.skill === selectedSkill;
 
     return matchesSearch && matchesSkill;
@@ -443,7 +474,7 @@ const QuestionsList: React.FC = () => {
 
   const getSkillLabel = (skill: string) => {
     if (skill === 'Grammar') return 'Ngữ pháp';
-    if (skill === 'Listening') return 'Nghe hiểu';
+    if (skill === 'Vocabulary' || skill === 'Vocab') return 'Từ vựng';
     if (skill === 'Reading') return 'Đọc hiểu';
     return skill;
   };
@@ -465,24 +496,24 @@ const QuestionsList: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] bg-slate-955 p-6 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-red-500"></div>
+      <div className="min-h-[calc(100vh-4rem)] bg-slate-50 p-6 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-teal-600"></div>
       </div>
     );
   }
 
   if (errorMsg) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] bg-slate-955 flex items-center justify-center p-6 font-sans">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center">
-          <div className="mx-auto w-16 h-16 bg-red-500/10 text-red-400 border border-red-500/20 rounded-2xl flex items-center justify-center mb-6">
+      <div className="min-h-[calc(100vh-4rem)] bg-slate-50 flex items-center justify-center p-6 font-sans">
+        <div className="max-w-md w-full bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-3xl p-8 text-center">
+          <div className="mx-auto w-16 h-16 bg-red-50 text-red-600 border border-red-100 rounded-2xl flex items-center justify-center mb-6">
             <AlertTriangle className="h-8 w-8" />
           </div>
-          <h2 className="text-lg font-bold text-slate-100">Đã xảy ra lỗi</h2>
-          <p className="text-slate-400 text-sm mt-2">{errorMsg}</p>
+          <h2 className="text-lg font-bold text-slate-900">Đã xảy ra lỗi</h2>
+          <p className="text-slate-500 text-sm mt-2">{errorMsg}</p>
           <button
             onClick={loadAllData}
-            className="mt-6 px-6 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all"
+            className="mt-6 px-6 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-350 text-slate-700 rounded-xl text-xs font-bold transition-all duration-200 active:scale-[0.99]"
           >
             Thử lại
           </button>
@@ -492,23 +523,23 @@ const QuestionsList: React.FC = () => {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-955 p-6 md:p-12 relative font-sans">
+    <div className="min-h-[calc(100vh-4rem)] bg-slate-50 p-6 md:p-12 relative font-sans">
       <div className="max-w-6xl mx-auto">
-        
+
         {/* LEVEL 1: EXAM PACKAGES VIEW (Danh sách bộ đề) */}
         {selectedQuizId === null ? (
           <div>
             {/* Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
               <div className="flex items-center gap-4">
-                <div className="p-4 bg-red-500/10 text-red-400 rounded-2xl border border-red-500/20">
+                <div className="p-4 bg-teal-50 text-teal-600 rounded-2xl border border-teal-100">
                   <ClipboardCheck className="h-8 w-8" />
                 </div>
                 <div>
-                  <h1 className="text-3xl font-extrabold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+                  <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
                     Quản Lý Bộ Đề & Đề Thi
                   </h1>
-                  <p className="text-slate-400 mt-1">Quản lý danh sách các bộ đề học tập thích ứng theo từng trình độ.</p>
+                  <p className="text-slate-500 mt-1">Quản lý danh sách các bộ đề học tập thích ứng theo từng trình độ.</p>
                 </div>
               </div>
               <button
@@ -523,7 +554,7 @@ const QuestionsList: React.FC = () => {
                   setNewQuizLevel('B1');
                   setIsQuizModalOpen(true);
                 }}
-                className="px-5 py-3 rounded-xl bg-red-655 hover:bg-red-600 text-white text-xs font-bold transition-all shadow-lg shadow-red-600/15 flex items-center gap-2 cursor-pointer"
+                className="px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-all shadow-md shadow-teal-600/10 flex items-center gap-2 cursor-pointer active:scale-[0.98]"
               >
                 <Plus className="h-4.5 w-4.5" /> Tạo bộ đề mới
               </button>
@@ -531,7 +562,7 @@ const QuestionsList: React.FC = () => {
 
             {/* Packages Grid */}
             {quizzes.length === 0 ? (
-              <div className="text-center bg-slate-900 border border-slate-800 rounded-3xl py-16 text-slate-450">
+              <div className="text-center bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-3xl py-16 text-slate-500">
                 Chưa có bộ đề thi nào được khởi tạo. Hãy tạo bộ đề đầu tiên!
               </div>
             ) : (
@@ -540,15 +571,15 @@ const QuestionsList: React.FC = () => {
                   const qCount = getQuestionsCount(quiz.id);
                   const levelLabel = quiz.level || 'Chung';
                   return (
-                    <div 
+                    <div
                       key={quiz.id}
-                      className="bg-slate-900 border border-slate-850 rounded-2xl p-6 flex flex-col justify-between hover:border-slate-700 transition-all group relative overflow-hidden"
+                      className="bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-2xl p-6 flex flex-col justify-between hover:border-teal-500/30 transition-all duration-200 group relative overflow-hidden"
                     >
-                      <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-red-500 to-amber-500"></div>
-                      
-                      <div>
+                      <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-teal-500 to-emerald-400"></div>
+
+                      <div className="mb-4">
                         <div className="flex justify-between items-start gap-2 mb-3">
-                          <span className="px-2.5 py-0.5 rounded text-[10px] font-extrabold bg-red-500/10 border border-red-500/20 text-red-400 uppercase">
+                          <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 border border-teal-100 text-teal-600 uppercase">
                             Level: {levelLabel}
                           </span>
                           <div className="flex items-center gap-1">
@@ -566,7 +597,7 @@ const QuestionsList: React.FC = () => {
                                 setIsQuizModalOpen(true);
                               }}
                               title="Sửa bộ đề"
-                              className="p-1 text-slate-400 hover:text-amber-400 rounded transition-colors cursor-pointer"
+                              className="p-1 text-slate-400 hover:text-teal-600 hover:bg-slate-50 rounded transition-colors cursor-pointer"
                             >
                               <Edit2 className="h-3.5 w-3.5" />
                             </button>
@@ -576,40 +607,40 @@ const QuestionsList: React.FC = () => {
                                 handleDeleteQuiz(quiz.id);
                               }}
                               title="Xóa bộ đề"
-                              className="p-1 text-slate-400 hover:text-red-500 rounded transition-colors cursor-pointer"
+                              className="p-1 text-slate-400 hover:text-red-600 hover:bg-slate-50 rounded transition-colors cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
-                            <span className="text-[10px] text-slate-500 font-semibold font-mono ml-1">
+                            <span className="text-[10px] text-slate-400 font-semibold font-mono ml-1">
                               #{quiz.id}
                             </span>
                           </div>
                         </div>
-                        
-                        <h3 className="text-lg font-bold text-slate-100 group-hover:text-red-400 transition-colors">
+
+                        <h3 className="text-lg font-bold text-slate-900 group-hover:text-teal-600 transition-colors">
                           {quiz.title}
                         </h3>
-                        
-                        <p className="text-xs text-slate-455 mt-2 line-clamp-2 leading-relaxed h-8">
+
+                        <p className="text-xs text-slate-500 mt-2 line-clamp-2 leading-relaxed h-8">
                           {quiz.description}
                         </p>
 
-                        <div className="grid grid-cols-4 gap-2 my-6 p-3 bg-slate-955/60 rounded-xl border border-slate-850 text-center">
+                        <div className="grid grid-cols-4 gap-2 my-6 p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
                           <div>
-                            <span className="block text-[8px] font-bold text-slate-500 uppercase">Số câu hỏi</span>
-                            <span className="block text-xs font-black text-slate-200 mt-1">{qCount} câu</span>
+                            <span className="block text-[8px] font-bold text-slate-450 uppercase">Số câu hỏi</span>
+                            <span className="block text-xs font-black text-slate-800 mt-1">{qCount} câu</span>
                           </div>
                           <div>
-                            <span className="block text-[8px] font-bold text-slate-500 uppercase">Thời gian</span>
-                            <span className="block text-xs font-black text-slate-200 mt-1">{quiz.durationMinutes || 30} phút</span>
+                            <span className="block text-[8px] font-bold text-slate-450 uppercase">Thời gian</span>
+                            <span className="block text-xs font-black text-slate-800 mt-1">{quiz.durationMinutes || 30} m</span>
                           </div>
                           <div>
-                            <span className="block text-[8px] font-bold text-slate-500 uppercase">Điểm đạt</span>
-                            <span className="block text-xs font-black text-slate-200 mt-1">{quiz.passingScore || 50}%</span>
+                            <span className="block text-[8px] font-bold text-slate-450 uppercase">Điểm đạt</span>
+                            <span className="block text-xs font-black text-slate-800 mt-1">{quiz.passingScore || 50}%</span>
                           </div>
                           <div>
-                            <span className="block text-[8px] font-bold text-slate-500 uppercase">Điểm tối đa</span>
-                            <span className="block text-xs font-black text-slate-200 mt-1">{quiz.maxScore || 10} đ</span>
+                            <span className="block text-[8px] font-bold text-slate-450 uppercase">Tối đa</span>
+                            <span className="block text-xs font-black text-slate-800 mt-1">{quiz.maxScore || 10} đ</span>
                           </div>
                         </div>
                       </div>
@@ -620,7 +651,7 @@ const QuestionsList: React.FC = () => {
                           setSearchQuery('');
                           setSelectedSkill('All');
                         }}
-                        className="w-full py-2.5 bg-slate-955 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold transition-all border border-slate-850 flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-xl text-xs font-bold transition-all border border-slate-200/60 flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         Quản lý câu hỏi &rarr;
                       </button>
@@ -631,33 +662,33 @@ const QuestionsList: React.FC = () => {
             )}
           </div>
         ) : (
-          
+
           /* LEVEL 2: DETAILED QUESTIONS LIST (Danh sách câu hỏi của bộ đề) */
           <div>
             {/* Breadcrumb / Navigation */}
             <button
               onClick={() => setSelectedQuizId(null)}
-              className="flex items-center gap-2 text-sm text-slate-400 hover:text-slate-200 transition-colors mb-6 cursor-pointer"
+              className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-800 transition-colors mb-6 cursor-pointer"
             >
-              <ArrowLeft className="h-4 w-4" /> Quay lại danh sách bộ đề
+              <ArrowLeft className="h-4 w-4 text-slate-400" /> Quay lại danh sách bộ đề
             </button>
 
             {/* Header info */}
-            <div className="bg-slate-900 border border-slate-850 rounded-3xl p-6 md:p-8 mb-8 relative overflow-hidden">
-              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-red-500 to-amber-500"></div>
-              
+            <div className="bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-3xl p-6 md:p-8 mb-8 relative overflow-hidden">
+              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-teal-500 to-emerald-400"></div>
+
               <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                 <div>
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-red-500/10 border border-red-500/20 text-red-400 uppercase">
+                    <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 border border-teal-100 text-teal-600 uppercase">
                       Level: {currentQuiz?.level || 'Chung'}
                     </span>
                     <span className="text-xs text-slate-500 font-semibold">
                       Tổng số: {quizQuestions.length} câu hỏi (Đạt {existingSum} / {quizMaxScore} điểm)
                     </span>
                   </div>
-                  <h1 className="text-2xl md:text-3xl font-black text-slate-100">{currentQuiz?.title}</h1>
-                  <p className="text-xs text-slate-455 mt-1.5 leading-relaxed max-w-2xl">{currentQuiz?.description}</p>
+                  <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">{currentQuiz?.title}</h1>
+                  <p className="text-xs text-slate-550 mt-1.5 leading-relaxed max-w-2xl">{currentQuiz?.description}</p>
                 </div>
 
                 <button
@@ -668,6 +699,7 @@ const QuestionsList: React.FC = () => {
                     setBatchQuestions([
                       {
                         content: '',
+                        readingText: '',
                         skill: 'Grammar',
                         topic: '',
                         optA: '',
@@ -681,7 +713,7 @@ const QuestionsList: React.FC = () => {
                     ]);
                     setIsQuestionModalOpen(true);
                   }}
-                  className="px-5 py-3 rounded-xl bg-red-655 hover:bg-red-600 text-white text-xs font-bold transition-all shadow-lg shadow-red-600/15 flex items-center gap-2 cursor-pointer shrink-0 self-start md:self-center"
+                  className="px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-all shadow-md shadow-teal-600/10 flex items-center gap-2 cursor-pointer shrink-0 self-start md:self-center active:scale-[0.98]"
                 >
                   <Plus className="h-4.5 w-4.5" /> Thêm loạt câu hỏi mới
                 </button>
@@ -689,45 +721,45 @@ const QuestionsList: React.FC = () => {
             </div>
 
             {/* Filters Toolbar */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 mb-6 flex flex-col md:flex-row gap-4 items-center justify-between">
+            <div className="bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-2xl p-4 mb-6 flex flex-col md:flex-row gap-4 items-center justify-between">
               <div className="relative w-full md:w-80">
-                <Search className="absolute left-3 top-3 h-4 w-4 text-slate-550" />
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
                   type="text"
                   placeholder="Tìm kiếm nội dung, chủ đề câu hỏi..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-slate-955 border border-slate-850 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-500 transition-colors"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                 />
               </div>
 
-              <div className="flex items-center gap-2 bg-slate-955 border border-slate-850 px-3 py-1.5 rounded-xl text-xs">
-                <Filter className="h-3.5 w-3.5 text-slate-500" />
-                <span className="font-semibold text-slate-455">Bộ lọc kỹ năng:</span>
+              <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-xs">
+                <Filter className="h-3.5 w-3.5 text-slate-400" />
+                <span className="font-semibold text-slate-500">Bộ lọc kỹ năng:</span>
                 <select
                   value={selectedSkill}
                   onChange={(e) => setSelectedSkill(e.target.value)}
-                  className="bg-transparent border-none text-slate-200 focus:outline-none font-bold cursor-pointer"
+                  className="bg-transparent border-none text-slate-700 focus:outline-none font-bold cursor-pointer"
                 >
-                  <option value="All" className="bg-slate-950">Tất cả</option>
-                  <option value="Grammar" className="bg-slate-950">Ngữ pháp</option>
-                  <option value="Listening" className="bg-slate-950">Nghe hiểu</option>
-                  <option value="Reading" className="bg-slate-950">Đọc hiểu</option>
+                  <option value="All">Tất cả</option>
+                  <option value="Grammar">Ngữ pháp</option>
+                  <option value="Vocabulary">Từ vựng</option>
+                  <option value="Reading">Đọc hiểu</option>
                 </select>
               </div>
             </div>
 
             {/* Questions Table */}
             {filteredQuestions.length === 0 ? (
-              <div className="text-center bg-slate-900 border border-slate-800 rounded-3xl py-12 text-slate-450">
+              <div className="text-center bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-3xl py-12 text-slate-450">
                 Không tìm thấy câu hỏi nào trong bộ đề này.
               </div>
             ) : (
-              <div className="bg-slate-900 border border-slate-855 rounded-3xl overflow-hidden shadow-2xl">
+              <div className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-xl shadow-slate-200/50">
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-slate-800 bg-slate-950/40 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                         <th className="p-4 pl-6">ID</th>
                         <th className="p-4 w-4/12">Nội dung câu hỏi</th>
                         <th className="p-4">Cấp độ</th>
@@ -737,58 +769,58 @@ const QuestionsList: React.FC = () => {
                         <th className="p-4 pr-6 text-right">Thao tác</th>
                       </tr>
                     </thead>
-                    <tbody className="text-xs text-slate-350 divide-y divide-slate-855">
+                    <tbody className="text-xs text-slate-650 divide-y divide-slate-100">
                       {filteredQuestions.map((q) => {
                         const correctLetter = getCorrectLetter(q);
                         const isExpanded = expandedQuestionId === q.id;
                         return (
                           <React.Fragment key={q.id}>
-                            <tr className="hover:bg-slate-855/30 transition-colors">
-                              <td className="p-4 pl-6 font-mono text-slate-500">#{q.id}</td>
-                              <td className="p-4 pr-6 font-medium text-slate-200">
+                            <tr className="hover:bg-slate-50/50 transition-colors">
+                              <td className="p-4 pl-6 font-mono text-slate-400">#{q.id}</td>
+                              <td className="p-4 pr-6 font-medium text-slate-800">
                                 <div className="line-clamp-2" title={q.content}>{q.content}</div>
                               </td>
                               <td className="p-4">
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-955 border border-slate-800 text-slate-400 uppercase">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-50 border border-slate-200 text-slate-600 uppercase">
                                   {q.level}
                                 </span>
                               </td>
                               <td className="p-4">
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/10 border border-red-550/20 text-red-400 uppercase mr-1">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-50 border border-teal-100 text-teal-600 uppercase mr-1">
                                   {getSkillLabel(q.skill)}
                                 </span>
-                                <span className="text-[10px] text-slate-500 font-bold italic">
+                                <span className="text-[10px] text-slate-450 font-bold italic">
                                   {q.topic}
                                 </span>
                               </td>
                               <td className="p-4">
-                                <span className="font-bold text-slate-350 bg-slate-950/60 px-2 py-0.5 rounded border border-slate-850">
+                                <span className="font-bold text-slate-700 bg-slate-50 px-2 py-0.5 rounded border border-slate-100">
                                   {q.score || 0} đ
                                 </span>
                               </td>
-                              <td className="p-4 font-semibold text-emerald-400">
+                              <td className="p-4 font-semibold text-emerald-600">
                                 {correctLetter ? `${correctLetter}. ` : ''}{q.correctAnswer}
                               </td>
-                              <td className="p-4 pr-6 text-right">
+                              <td className="p-4 pr-6 text-right text-slate-450">
                                 <div className="flex items-center justify-end gap-1.5">
                                   <button
                                     onClick={() => setExpandedQuestionId(isExpanded ? null : q.id)}
                                     title={isExpanded ? "Thu gọn" : "Xem chi tiết"}
-                                    className="p-1 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                                    className="p-1 text-slate-400 hover:text-teal-600 hover:bg-slate-50 rounded transition-colors cursor-pointer"
                                   >
                                     {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                                   </button>
                                   <button
                                     onClick={() => openEditQuestionModal(q)}
                                     title="Sửa câu hỏi"
-                                    className="p-1 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                                    className="p-1 text-slate-400 hover:text-teal-600 hover:bg-slate-50 rounded transition-colors cursor-pointer"
                                   >
                                     <Edit2 className="h-3.5 w-3.5" />
                                   </button>
                                   <button
                                     onClick={() => handleDeleteQuestion(q.id)}
                                     title="Xóa câu hỏi"
-                                    className="p-1 text-slate-400 hover:text-red-500 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                                    className="p-1 text-slate-400 hover:text-red-650 hover:bg-slate-50 rounded transition-colors cursor-pointer"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
@@ -796,35 +828,33 @@ const QuestionsList: React.FC = () => {
                               </td>
                             </tr>
                             {isExpanded && (
-                              <tr className="bg-slate-955/30">
-                                <td colSpan={7} className="p-6 border-t border-b border-slate-850">
-                                  <div className="bg-slate-950/80 border border-slate-850 rounded-2xl p-5 space-y-4">
+                              <tr className="bg-slate-50/30">
+                                <td colSpan={7} className="p-6 border-t border-b border-slate-100">
+                                  <div className="bg-white border border-slate-100 rounded-2xl p-5 space-y-4 shadow-sm">
                                     <div>
-                                      <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-2">
+                                      <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">
                                         Danh sách đáp án lựa chọn
                                       </h4>
                                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                         {q.options && q.options.map((opt, oIdx) => {
                                           const letter = String.fromCharCode(65 + oIdx);
                                           return (
-                                            <div 
+                                            <div
                                               key={opt.id || oIdx}
-                                              className={`flex items-start gap-2.5 p-3 rounded-xl border text-xs transition-colors ${
-                                                opt.isCorrect 
-                                                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 font-semibold' 
-                                                  : 'bg-slate-900/60 border-slate-850 text-slate-400'
-                                              }`}
+                                              className={`flex items-start gap-2.5 p-3 rounded-xl border text-xs transition-colors ${opt.isCorrect
+                                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 font-semibold'
+                                                  : 'bg-white border-slate-200 text-slate-650'
+                                                }`}
                                             >
-                                              <span className={`inline-flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-bold ${
-                                                opt.isCorrect 
-                                                  ? 'bg-emerald-500/25 text-emerald-400' 
-                                                  : 'bg-slate-800 text-slate-500'
-                                              }`}>
+                                              <span className={`inline-flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-bold ${opt.isCorrect
+                                                  ? 'bg-emerald-100 text-emerald-700'
+                                                  : 'bg-slate-100 text-slate-400'
+                                                }`}>
                                                 {letter}
                                               </span>
                                               <span className="flex-1 break-words">{opt.optionText}</span>
                                               {opt.isCorrect && (
-                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-500/20 text-emerald-400 uppercase tracking-wide">
+                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-100 text-emerald-700 uppercase tracking-wide">
                                                   <Check className="h-2.5 w-2.5" /> Đúng
                                                 </span>
                                               )}
@@ -834,12 +864,23 @@ const QuestionsList: React.FC = () => {
                                       </div>
                                     </div>
 
+                                    {q.readingText && (
+                                      <div className="pb-3 mb-3 border-b border-slate-100">
+                                        <h4 className="text-[10px] font-black text-slate-450 uppercase tracking-wider mb-1.5">
+                                          Bài đọc (Reading Passage)
+                                        </h4>
+                                        <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200/50 whitespace-pre-line font-serif italic text-justify">
+                                          {q.readingText}
+                                        </p>
+                                      </div>
+                                    )}
+
                                     {q.explanation && (
-                                      <div className="pt-3 border-t border-slate-900">
-                                        <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1.5">
+                                      <div className="pt-3 border-t border-slate-100">
+                                        <h4 className="text-[10px] font-black text-slate-450 uppercase tracking-wider mb-1.5">
                                           Giải thích đáp án
                                         </h4>
-                                        <p className="text-xs text-slate-350 leading-relaxed bg-slate-900/40 p-3 rounded-xl border border-slate-900/60 whitespace-pre-line">
+                                        <p className="text-xs text-slate-650 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200/50 whitespace-pre-line">
                                           {q.explanation}
                                         </p>
                                       </div>
@@ -862,55 +903,55 @@ const QuestionsList: React.FC = () => {
         {/* MODAL 1: CREATE OR EDIT EXAM PACKAGE (Tạo hoặc Sửa bộ đề) */}
         {isQuizModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="fixed inset-0 bg-slate-955/80 backdrop-blur-sm" onClick={resetQuizForm}></div>
-            
-            <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl z-10">
-              <div className="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/20">
-                <h3 className="text-lg font-bold text-slate-150 flex items-center gap-2">
-                  <ClipboardCheck className="h-5 w-5 text-red-400" /> {isQuizEditMode ? 'Chỉnh Sửa Bộ Đề Thi' : 'Tạo Bộ Đề Thi Mới'}
+            <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={resetQuizForm}></div>
+
+            <div className="relative w-full max-w-md bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-2xl z-10">
+              <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <ClipboardCheck className="h-5 w-5 text-teal-600" /> {isQuizEditMode ? 'Chỉnh Sửa Bộ Đề Thi' : 'Tạo Bộ Đề Thi Mới'}
                 </h3>
-                <button onClick={resetQuizForm} className="text-slate-455 hover:text-slate-200">
+                <button onClick={resetQuizForm} className="text-slate-400 hover:text-slate-800">
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
               <form onSubmit={handleSaveQuiz} className="p-6 space-y-4">
                 {quizFormError && (
-                  <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-xs flex items-center gap-2">
+                  <div className="p-3 bg-red-50 border border-red-150 text-red-650 rounded-xl text-xs flex items-center gap-2">
                     <AlertCircle className="h-4.5 w-4.5" />
                     <span>{quizFormError}</span>
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-455 mb-1.5">Tên bộ đề</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Tên bộ đề</label>
                   <input
                     type="text"
                     value={newQuizTitle}
                     onChange={(e) => setNewQuizTitle(e.target.value)}
                     placeholder="Ví dụ: Bộ đề ôn tập B1 số 1..."
-                    className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-555"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-455 mb-1.5">Mô tả chi tiết</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Mô tả chi tiết</label>
                   <textarea
                     rows={2}
                     value={newQuizDesc}
                     onChange={(e) => setNewQuizDesc(e.target.value)}
                     placeholder="Nhập mục đích, yêu cầu của bộ đề..."
-                    className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-555"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-455 mb-1.5">Trình độ / Cấp độ</label>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Trình độ / Cấp độ</label>
                     <select
                       value={newQuizLevel}
                       onChange={(e) => setNewQuizLevel(e.target.value as any)}
-                      className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-red-500 font-bold cursor-pointer"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-700 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 font-bold cursor-pointer"
                     >
                       <option value="A1">A1 Beginner</option>
                       <option value="A2">A2 Elementary</option>
@@ -922,7 +963,7 @@ const QuestionsList: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-455 mb-1.5">Điểm số tối đa</label>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Điểm số tối đa</label>
                     <input
                       type="number"
                       step="0.5"
@@ -930,47 +971,47 @@ const QuestionsList: React.FC = () => {
                       max="10"
                       value={newQuizMaxScore}
                       onChange={(e) => setNewQuizMaxScore(Number(e.target.value))}
-                      className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-100 font-bold focus:outline-none focus:border-red-550"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-455 mb-1.5">Thời gian (phút)</label>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Thời gian (phút)</label>
                     <input
                       type="number"
                       value={newQuizTime}
                       min={5}
                       max={180}
                       onChange={(e) => setNewQuizTime(Number(e.target.value))}
-                      className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2 text-xs text-slate-100 font-bold focus:outline-none focus:border-red-550"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-455 mb-1.5">Tỷ lệ đạt (%)</label>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Tỷ lệ đạt (%)</label>
                     <input
                       type="number"
                       value={newQuizPassing}
                       min={10}
                       max={100}
                       onChange={(e) => setNewQuizPassing(Number(e.target.value))}
-                      className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2 text-xs text-slate-100 font-bold focus:outline-none focus:border-red-550"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                     />
                   </div>
                 </div>
 
-                <div className="flex gap-3 pt-4 border-t border-slate-850">
+                <div className="flex gap-3 pt-4 border-t border-slate-100">
                   <button
                     type="submit"
-                    className="flex-1 py-3 bg-red-655 hover:bg-red-600 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-red-600/10 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 py-3 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-teal-600/10 flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
                   >
                     <Save className="h-4.5 w-4.5" /> {isQuizEditMode ? 'Lưu thay đổi' : 'Tạo bộ đề'}
                   </button>
                   <button
                     type="button"
                     onClick={resetQuizForm}
-                    className="flex-1 py-3 bg-slate-955 hover:bg-slate-800 text-slate-400 border border-slate-850 rounded-xl text-xs font-bold transition-all"
+                    className="flex-1 py-3 bg-white hover:bg-slate-50 text-slate-500 border border-slate-200 rounded-xl text-xs font-bold transition-all duration-200 active:scale-[0.99]"
                   >
                     Hủy bỏ
                   </button>
@@ -983,23 +1024,23 @@ const QuestionsList: React.FC = () => {
         {/* MODAL 2: BATCH ADD OR EDIT QUESTION (Thêm loạt hoặc Sửa câu hỏi) */}
         {isQuestionModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="fixed inset-0 bg-slate-955/80 backdrop-blur-sm" onClick={resetQuestionForm}></div>
-            
-            <div className="relative w-full max-w-4xl bg-slate-900 border border-slate-855 rounded-3xl overflow-hidden shadow-2xl z-10 max-h-[90vh] flex flex-col">
+            <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={resetQuestionForm}></div>
+
+            <div className="relative w-full max-w-4xl bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-2xl z-10 max-h-[90vh] flex flex-col">
               {/* Modal header */}
-              <div className="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/20">
-                <h3 className="text-lg font-bold text-slate-150 flex items-center gap-2">
-                  <HelpCircle className="h-5 w-5 text-red-400" /> {isQuestionEditMode ? 'Chỉnh Sửa Câu Hỏi' : 'Thêm Loạt Câu Hỏi Vào Đề Thi'}
+              <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <HelpCircle className="h-5 w-5 text-teal-600" /> {isQuestionEditMode ? 'Chỉnh Sửa Câu Hỏi' : 'Thêm Loạt Câu Hỏi Vào Đề Thi'}
                 </h3>
-                <button onClick={resetQuestionForm} className="text-slate-455 hover:text-slate-200">
+                <button onClick={resetQuestionForm} className="text-slate-400 hover:text-slate-800">
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
               {/* Form body */}
-              <form onSubmit={handleSaveQuestion} className="p-6 space-y-4 overflow-y-auto flex-1">
+              <form onSubmit={handleSaveQuestion} className="p-6 space-y-4 overflow-y-auto flex-1 bg-slate-50/30">
                 {qFormError && (
-                  <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-xs flex items-center gap-2">
+                  <div className="p-3 bg-red-50 border border-red-150 text-red-650 rounded-xl text-xs flex items-center gap-2">
                     <AlertCircle className="h-4.5 w-4.5" />
                     <span>{qFormError}</span>
                   </div>
@@ -1007,26 +1048,39 @@ const QuestionsList: React.FC = () => {
 
                 {isQuestionEditMode ? (
                   /* SINGLE QUESTION EDIT VIEW */
-                  <div className="space-y-4">
+                  <div className="space-y-4 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                    {newQSkill === 'Reading' && (
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Bài đọc (Reading Passage)</label>
+                        <textarea
+                          rows={6}
+                          value={newQReadingText}
+                          onChange={(e) => setNewQReadingText(e.target.value)}
+                          placeholder="Nhập nội dung bài đọc tổng quan ở đây..."
+                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 font-serif italic"
+                        />
+                      </div>
+                    )}
+
                     <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Câu hỏi</label>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Câu hỏi</label>
                       <textarea
                         rows={2}
                         value={newQText}
                         onChange={(e) => setNewQText(e.target.value)}
                         placeholder="Nhập nội dung câu hỏi..."
-                        className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-500"
+                        className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                       />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Mức độ khó (CEFR)</label>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Mức độ khó (CEFR)</label>
                         <select
                           value={newQLevel}
                           onChange={(e) => setNewQLevel(e.target.value as any)}
                           disabled={true}
-                          className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-400 focus:outline-none cursor-not-allowed font-bold"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-400 focus:outline-none cursor-not-allowed font-bold"
                         >
                           <option value="A1">A1 Beginner</option>
                           <option value="A2">A2 Elementary</option>
@@ -1038,81 +1092,81 @@ const QuestionsList: React.FC = () => {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Chuyên đề kỹ năng</label>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Chuyên đề kỹ năng</label>
                         <select
                           value={newQSkill}
                           onChange={(e) => setNewQSkill(e.target.value as any)}
-                          className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-red-500 font-bold cursor-pointer"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-700 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 font-bold cursor-pointer"
                         >
                           <option value="Grammar">Ngữ pháp</option>
-                          <option value="Listening">Nghe hiểu</option>
+                          <option value="Vocabulary">Từ vựng</option>
                           <option value="Reading">Đọc hiểu</option>
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Chủ đề (Topic)</label>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Chủ đề (Topic)</label>
                         <input
                           type="text"
                           value={newQTopic}
                           onChange={(e) => setNewQTopic(e.target.value)}
                           placeholder="Ví dụ: Past Simple..."
-                          className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-500"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Điểm số</label>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Điểm số</label>
                         <input
                           type="number"
                           step="any"
                           min="0.1"
                           value={newQScore}
                           onChange={(e) => setNewQScore(Number(e.target.value))}
-                          className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-100 font-bold focus:outline-none focus:border-red-550"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-3">
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Tùy chọn câu trả lời</label>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tùy chọn câu trả lời</label>
                       <div className="space-y-2">
                         <div className="flex gap-2 items-center">
-                          <span className="text-xs font-bold text-slate-500 w-4">A</span>
+                          <span className="text-xs font-bold text-slate-400 w-4">A</span>
                           <input
                             type="text"
                             value={optA}
                             onChange={(e) => setOptA(e.target.value)}
                             placeholder="Nội dung đáp án A..."
-                            className="flex-1 bg-slate-955 border border-slate-850 rounded-xl px-4 py-2 text-xs text-slate-100 placeholder-slate-655 focus:outline-none focus:border-red-550"
+                            className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                           />
                         </div>
                         <div className="flex gap-2 items-center">
-                          <span className="text-xs font-bold text-slate-500 w-4">B</span>
+                          <span className="text-xs font-bold text-slate-400 w-4">B</span>
                           <input
                             type="text"
                             value={optB}
                             onChange={(e) => setOptB(e.target.value)}
                             placeholder="Nội dung đáp án B..."
-                            className="flex-1 bg-slate-955 border border-slate-855 rounded-xl px-4 py-2 text-xs text-slate-100 placeholder-slate-655 focus:outline-none focus:border-red-555"
+                            className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                           />
                         </div>
                         <div className="flex gap-2 items-center">
-                          <span className="text-xs font-bold text-slate-500 w-4">C</span>
+                          <span className="text-xs font-bold text-slate-400 w-4">C</span>
                           <input
                             type="text"
                             value={optC}
                             onChange={(e) => setOptC(e.target.value)}
                             placeholder="Nội dung đáp án C..."
-                            className="flex-1 bg-slate-955 border border-slate-855 rounded-xl px-4 py-2 text-xs text-slate-100 placeholder-slate-655 focus:outline-none focus:border-red-555"
+                            className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                           />
                         </div>
                         <div className="flex gap-2 items-center">
-                          <span className="text-xs font-bold text-slate-500 w-4">D</span>
+                          <span className="text-xs font-bold text-slate-400 w-4">D</span>
                           <input
                             type="text"
                             value={optD}
                             onChange={(e) => setOptD(e.target.value)}
                             placeholder="Nội dung đáp án D..."
-                            className="flex-1 bg-slate-955 border border-slate-855 rounded-xl px-4 py-2 text-xs text-slate-100 placeholder-slate-655 focus:outline-none focus:border-red-555"
+                            className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                           />
                         </div>
                       </div>
@@ -1120,11 +1174,11 @@ const QuestionsList: React.FC = () => {
 
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Đáp án đúng</label>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Đáp án đúng</label>
                         <select
                           value={correctIdx}
                           onChange={(e) => setCorrectIdx(Number(e.target.value))}
-                          className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-red-550 font-bold"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-700 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 font-bold"
                         >
                           <option value={0}>Tùy chọn A</option>
                           <option value={1}>Tùy chọn B</option>
@@ -1135,13 +1189,13 @@ const QuestionsList: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Giải thích đáp án</label>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Giải thích đáp án</label>
                       <textarea
                         rows={2}
                         value={explanation}
                         onChange={(e) => setExplanation(e.target.value)}
                         placeholder="Giải thích tại sao đáp án lựa chọn là chính xác..."
-                        className="w-full bg-slate-955 border border-slate-850 rounded-xl px-4 py-2.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-500"
+                        className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                       />
                     </div>
                   </div>
@@ -1150,21 +1204,34 @@ const QuestionsList: React.FC = () => {
                   <div className="space-y-6">
                     <div className="space-y-4">
                       {batchQuestions.map((bq, index) => (
-                        <div key={index} className="bg-slate-950/40 border border-slate-850 rounded-2xl p-5 space-y-4 relative">
-                          <div className="flex justify-between items-center pb-2 border-b border-slate-900">
-                            <span className="text-xs font-bold text-slate-400">Câu hỏi #{index + 1}</span>
+                        <div key={index} className="bg-white border border-slate-100 shadow-sm rounded-2xl p-5 space-y-4 relative">
+                          <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                            <span className="text-xs font-bold text-slate-450">Câu hỏi #{index + 1}</span>
                             {batchQuestions.length > 1 && (
                               <button
                                 type="button"
                                 onClick={() => {
                                   setBatchQuestions(prev => prev.filter((_, i) => i !== index));
                                 }}
-                                className="text-[10px] font-extrabold text-red-400 hover:text-red-300 transition-colors uppercase tracking-wider"
+                                className="text-[10px] font-extrabold text-red-600 hover:text-red-700 transition-colors uppercase tracking-wider"
                               >
                                 Xóa câu hỏi này
                               </button>
                             )}
                           </div>
+
+                          {bq.skill === 'Reading' && (
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Bài đọc (Reading Passage)</label>
+                              <textarea
+                                rows={4}
+                                value={bq.readingText}
+                                onChange={(e) => updateBatchQuestion(index, 'readingText', e.target.value)}
+                                placeholder="Nhập nội dung bài đọc tổng quan cho câu hỏi này..."
+                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 font-serif italic"
+                              />
+                            </div>
+                          )}
 
                           <div>
                             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Nội dung câu hỏi</label>
@@ -1173,7 +1240,7 @@ const QuestionsList: React.FC = () => {
                               value={bq.content}
                               onChange={(e) => updateBatchQuestion(index, 'content', e.target.value)}
                               placeholder="Nhập nội dung câu hỏi..."
-                              className="w-full bg-slate-955 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-150 focus:outline-none focus:border-red-500"
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                             />
                           </div>
 
@@ -1183,10 +1250,10 @@ const QuestionsList: React.FC = () => {
                               <select
                                 value={bq.skill}
                                 onChange={(e) => updateBatchQuestion(index, 'skill', e.target.value as any)}
-                                className="w-full bg-slate-955 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-red-500 font-bold"
+                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 font-bold"
                               >
                                 <option value="Grammar">Ngữ pháp</option>
-                                <option value="Listening">Nghe hiểu</option>
+                                <option value="Vocabulary">Từ vựng</option>
                                 <option value="Reading">Đọc hiểu</option>
                               </select>
                             </div>
@@ -1197,7 +1264,7 @@ const QuestionsList: React.FC = () => {
                                 value={bq.topic}
                                 onChange={(e) => updateBatchQuestion(index, 'topic', e.target.value)}
                                 placeholder="Ví dụ: Past Simple"
-                                className="w-full bg-slate-955 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-150 focus:outline-none"
+                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                               />
                             </div>
                             <div>
@@ -1208,7 +1275,7 @@ const QuestionsList: React.FC = () => {
                                 min="0.1"
                                 value={bq.score}
                                 onChange={(e) => updateBatchQuestion(index, 'score', Number(e.target.value))}
-                                className="w-full bg-slate-955 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-150 font-bold focus:outline-none focus:border-red-500"
+                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                               />
                             </div>
                           </div>
@@ -1217,43 +1284,43 @@ const QuestionsList: React.FC = () => {
                             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Các tùy chọn đáp án</label>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                               <div className="flex gap-2 items-center">
-                                <span className="text-[10px] font-bold text-slate-500 w-3">A</span>
+                                <span className="text-[10px] font-bold text-slate-400 w-3">A</span>
                                 <input
                                   type="text"
                                   value={bq.optA}
                                   onChange={(e) => updateBatchQuestion(index, 'optA', e.target.value)}
                                   placeholder="Đáp án A"
-                                  className="flex-1 bg-slate-955 border border-slate-850 rounded-xl px-3 py-1.5 text-xs text-slate-150 focus:outline-none"
+                                  className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                                 />
                               </div>
                               <div className="flex gap-2 items-center">
-                                <span className="text-[10px] font-bold text-slate-500 w-3">B</span>
+                                <span className="text-[10px] font-bold text-slate-400 w-3">B</span>
                                 <input
                                   type="text"
                                   value={bq.optB}
                                   onChange={(e) => updateBatchQuestion(index, 'optB', e.target.value)}
                                   placeholder="Đáp án B"
-                                  className="flex-1 bg-slate-955 border border-slate-850 rounded-xl px-3 py-1.5 text-xs text-slate-150 focus:outline-none"
+                                  className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                                 />
                               </div>
                               <div className="flex gap-2 items-center">
-                                <span className="text-[10px] font-bold text-slate-500 w-3">C</span>
+                                <span className="text-[10px] font-bold text-slate-400 w-3">C</span>
                                 <input
                                   type="text"
                                   value={bq.optC}
                                   onChange={(e) => updateBatchQuestion(index, 'optC', e.target.value)}
                                   placeholder="Đáp án C"
-                                  className="flex-1 bg-slate-955 border border-slate-850 rounded-xl px-3 py-1.5 text-xs text-slate-150 focus:outline-none"
+                                  className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                                 />
                               </div>
                               <div className="flex gap-2 items-center">
-                                <span className="text-[10px] font-bold text-slate-500 w-3">D</span>
+                                <span className="text-[10px] font-bold text-slate-400 w-3">D</span>
                                 <input
                                   type="text"
                                   value={bq.optD}
                                   onChange={(e) => updateBatchQuestion(index, 'optD', e.target.value)}
                                   placeholder="Đáp án D"
-                                  className="flex-1 bg-slate-955 border border-slate-850 rounded-xl px-3 py-1.5 text-xs text-slate-150 focus:outline-none"
+                                  className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                                 />
                               </div>
                             </div>
@@ -1265,7 +1332,7 @@ const QuestionsList: React.FC = () => {
                               <select
                                 value={bq.correctIdx}
                                 onChange={(e) => updateBatchQuestion(index, 'correctIdx', Number(e.target.value))}
-                                className="w-full bg-slate-955 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none font-bold"
+                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 font-bold"
                               >
                                 <option value={0}>Tùy chọn A</option>
                                 <option value={1}>Tùy chọn B</option>
@@ -1280,7 +1347,7 @@ const QuestionsList: React.FC = () => {
                                 value={bq.explanation}
                                 onChange={(e) => updateBatchQuestion(index, 'explanation', e.target.value)}
                                 placeholder="Giải thích lý do lựa chọn chính xác..."
-                                className="w-full bg-slate-955 border border-slate-850 rounded-xl px-3 py-2 text-xs text-slate-150 focus:outline-none"
+                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600"
                               />
                             </div>
                           </div>
@@ -1291,9 +1358,10 @@ const QuestionsList: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setBatchQuestions(prev => [
-                        ...prev, 
+                        ...prev,
                         {
                           content: '',
+                          readingText: '',
                           skill: 'Grammar',
                           topic: '',
                           optA: '',
@@ -1305,7 +1373,7 @@ const QuestionsList: React.FC = () => {
                           score: 1
                         }
                       ])}
-                      className="w-full py-3 bg-slate-950/60 hover:bg-slate-900 border border-dashed border-slate-850 hover:border-slate-700 text-slate-350 hover:text-slate-100 rounded-2xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-3 bg-white hover:bg-slate-50 border border-dashed border-slate-200 text-slate-600 hover:text-slate-900 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="h-4 w-4" /> + Thêm câu hỏi mới
                     </button>
@@ -1313,13 +1381,13 @@ const QuestionsList: React.FC = () => {
                 )}
 
                 {/* Score validation and submission buttons (Sticky Footer Area) */}
-                <div className="p-4 bg-slate-950/60 border border-slate-850 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mt-6">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mt-6 shadow-sm">
                   <div className="text-xs">
-                    <div className="font-bold text-slate-200">
-                      Tổng điểm hiện tại: <span className={isCurrentScoreValid ? 'text-emerald-400 font-extrabold' : 'text-amber-400 font-extrabold'}>{currentTotalSum}</span> / Điểm tối đa của bộ đề: <span className="text-slate-100">{quizMaxScore}</span>
+                    <div className="font-bold text-slate-800">
+                      Tổng điểm hiện tại: <span className={isCurrentScoreValid ? 'text-emerald-600 font-extrabold' : 'text-amber-600 font-extrabold'}>{currentTotalSum}</span> / Điểm tối đa của bộ đề: <span className="text-slate-900">{quizMaxScore}</span>
                     </div>
                     {!isCurrentScoreValid && (
-                      <div className="text-[10px] text-amber-500 mt-1">
+                      <div className="text-[10px] text-amber-600 mt-1">
                         * Tổng điểm của các câu hỏi (Cũ: {existingSum} đ + Mới: {isQuestionEditMode ? newQScore : newBatchSum} đ) phải bằng chính xác điểm tối đa của bộ đề ({quizMaxScore} đ).
                       </div>
                     )}
@@ -1329,18 +1397,17 @@ const QuestionsList: React.FC = () => {
                     <button
                       type="submit"
                       disabled={!isCurrentScoreValid}
-                      className={`px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-lg flex items-center gap-1.5 cursor-pointer ${
-                        isCurrentScoreValid 
-                          ? 'bg-red-655 hover:bg-red-600 text-white shadow-red-600/10' 
-                          : 'bg-slate-800 text-slate-500 cursor-not-allowed shadow-none'
-                      }`}
+                      className={`px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5 cursor-pointer ${isCurrentScoreValid
+                          ? 'bg-teal-600 hover:bg-teal-700 text-white shadow-teal-600/10 active:scale-[0.98]'
+                          : 'bg-slate-100 text-slate-400 cursor-not-allowed shadow-none'
+                        }`}
                     >
                       <Save className="h-4.5 w-4.5" /> {isQuestionEditMode ? 'Cập nhật câu hỏi' : 'Lưu toàn bộ câu hỏi'}
                     </button>
                     <button
                       type="button"
                       onClick={resetQuestionForm}
-                      className="px-6 py-2.5 bg-slate-955 hover:bg-slate-800 text-slate-400 border border-slate-850 rounded-xl text-xs font-bold transition-all"
+                      className="px-6 py-2.5 bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 rounded-xl text-xs font-bold transition-all duration-200 active:scale-[0.99]"
                     >
                       Hủy bỏ
                     </button>

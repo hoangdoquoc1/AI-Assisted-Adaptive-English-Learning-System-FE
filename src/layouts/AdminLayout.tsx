@@ -1,18 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link, Outlet } from 'react-router-dom';
-import { 
+import {
   Users, BarChart3, Shield, LogOut, Menu, X, ClipboardCheck, MessageSquare, BookOpen
 } from 'lucide-react';
+import { startSignalRConnection, stopSignalRConnection } from '../services/signalrService';
 
 const AdminLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  
+
+  useEffect(() => {
+    startSignalRConnection();
+  }, []);
+
   const userStr = localStorage.getItem('user');
   const user = userStr ? JSON.parse(userStr) : { username: 'Admin', role: 'Admin' };
 
   const handleLogout = () => {
+    stopSignalRConnection();
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('user_level');
@@ -28,19 +34,19 @@ const AdminLayout: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex">
       {/* Sidebar - Desktop */}
-      <aside className="hidden lg:flex flex-col w-64 bg-slate-900 border-r border-slate-800 shrink-0 sticky top-0 h-screen">
-        <div className="p-6 border-b border-slate-800 flex items-center justify-between">
+      <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 shrink-0 sticky top-0 h-screen">
+        <div className="p-6 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-red-500/10 text-red-400 border border-red-550/20 rounded-lg">
+            <div className="p-2 bg-teal-50 text-teal-600 border border-teal-100 rounded-lg">
               <Shield className="h-5 w-5" />
             </div>
             <div>
-              <span className="font-bold text-sm bg-gradient-to-r from-red-400 to-amber-400 bg-clip-text text-transparent">
+              <span className="font-bold text-sm text-teal-600">
                 Quản Trị AE
               </span>
-              <span className="text-[10px] block text-slate-550 font-medium">Bảng điều khiển Admin</span>
+              <span className="text-[10px] block text-slate-500 font-medium">Bảng điều khiển Admin</span>
             </div>
           </div>
         </div>
@@ -53,11 +59,10 @@ const AdminLayout: React.FC = () => {
               <Link
                 key={idx}
                 to={item.path}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
-                  isActive 
-                    ? 'bg-red-650/15 text-red-400 border-l-4 border-red-550' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                }`}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 ${isActive
+                    ? 'bg-teal-50 text-teal-655 border-l-4 border-teal-600 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
               >
                 <Icon className="h-4.5 w-4.5" />
                 {item.name}
@@ -66,14 +71,14 @@ const AdminLayout: React.FC = () => {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-3">
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-850">
-            <span className="block text-xs font-bold text-slate-350">{user.username}</span>
+        <div className="p-4 border-t border-slate-200 space-y-3">
+          <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/60">
+            <span className="block text-xs font-bold text-slate-700">{user.username}</span>
             <span className="block text-[10px] text-slate-500 mt-0.5">Quyền: Quản trị viên</span>
           </div>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-bold transition-all border border-red-550/10 cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/5 hover:bg-red-500/10 text-red-600 text-xs font-bold transition-all border border-red-200/40 cursor-pointer"
           >
             <LogOut className="h-4 w-4" /> Đăng xuất
           </button>
@@ -83,14 +88,14 @@ const AdminLayout: React.FC = () => {
       {/* Sidebar - Mobile Toggle */}
       {isSidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)}></div>
-          <aside className="relative flex flex-col w-64 bg-slate-900 border-r border-slate-800 h-full p-4 z-10">
-            <div className="flex items-center justify-between pb-6 border-b border-slate-800 mb-4">
-              <div className="flex items-center gap-3 text-red-450">
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)}></div>
+          <aside className="relative flex flex-col w-64 bg-white border-r border-slate-200 h-full p-4 z-10">
+            <div className="flex items-center justify-between pb-6 border-b border-slate-200 mb-4">
+              <div className="flex items-center gap-3 text-teal-600">
                 <Shield className="h-6 w-6" />
-                <span className="font-bold text-sm text-slate-250 font-sans">Quản Trị AE</span>
+                <span className="font-bold text-sm text-slate-900 font-sans">Quản Trị AE</span>
               </div>
-              <button onClick={() => setIsSidebarOpen(false)} className="text-slate-450 hover:text-slate-200">
+              <button onClick={() => setIsSidebarOpen(false)} className="text-slate-500 hover:text-slate-900">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -104,11 +109,10 @@ const AdminLayout: React.FC = () => {
                     key={idx}
                     to={item.path}
                     onClick={() => setIsSidebarOpen(false)}
-                    className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
-                      isActive 
-                        ? 'bg-red-650/15 text-red-450 border-l-4 border-red-550' 
-                        : 'text-slate-455 hover:text-slate-200 hover:bg-slate-800'
-                    }`}
+                    className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${isActive
+                        ? 'bg-teal-50 text-teal-655 border-l-4 border-teal-650 shadow-sm'
+                        : 'text-slate-650 hover:text-slate-900 hover:bg-slate-50'
+                      }`}
                   >
                     <Icon className="h-4.5 w-4.5" />
                     {item.name}
@@ -117,10 +121,10 @@ const AdminLayout: React.FC = () => {
               })}
             </nav>
 
-            <div className="pt-4 border-t border-slate-800 space-y-3">
+            <div className="pt-4 border-t border-slate-200 space-y-3">
               <button
                 onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/10 text-red-400 text-xs font-bold border border-red-550/10 cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/5 text-red-600 text-xs font-bold border border-red-200/40 cursor-pointer"
               >
                 <LogOut className="h-4 w-4" /> Đăng xuất
               </button>
@@ -132,25 +136,25 @@ const AdminLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <header className="border-b border-slate-800 bg-slate-900/40 backdrop-blur sticky top-0 z-40 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8">
-          <button 
+        <header className="border-b border-slate-200 bg-white/70 backdrop-blur sticky top-0 z-40 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8">
+          <button
             onClick={() => setIsSidebarOpen(true)}
-            className="lg:hidden p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg"
+            className="lg:hidden p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-lg"
           >
             <Menu className="h-5 w-5" />
           </button>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold px-2.5 py-1 rounded bg-red-550/10 border border-red-500/20 text-red-400 flex items-center gap-1.5 animate-pulse">
-              <span className="h-1.5 w-1.5 rounded-full bg-red-500"></span>
+            <span className="text-xs font-semibold px-2.5 py-1 rounded bg-rose-50 border border-rose-100 text-rose-600 flex items-center gap-1.5 animate-pulse">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500"></span>
               Chế độ Quản trị viên
             </span>
           </div>
 
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-3 pl-4">
-              <span className="text-sm font-semibold text-slate-300">{user.username}</span>
-              <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-red-500 to-amber-500 flex items-center justify-center font-bold text-white text-xs">
+              <span className="text-sm font-semibold text-slate-750">{user.username}</span>
+              <div className="h-8 w-8 rounded-full bg-teal-600 flex items-center justify-center font-bold text-white text-xs">
                 {user.username.charAt(0).toUpperCase()}
               </div>
             </div>

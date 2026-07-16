@@ -58,16 +58,15 @@ const ACTIVITY_OPTIONS = ['Tất cả trạng thái', 'Tích cực', 'Ít hoạt
 const ROLE_OPTIONS = ['Tất cả quyền hạn', 'Admin', 'Learner'] as const;
 
 const LEVEL_COLORS: Record<string, string> = {
-  A1: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
-  A2: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
-  B1: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
-  B2: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
-  C1: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  C2: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
-  'Chưa có cấp độ': 'bg-slate-500/10 text-slate-400 border-slate-500/20',
-  'CHƯA CÓ CẤP ĐỘ': 'bg-slate-500/10 text-slate-400 border-slate-500/20',
+  A1: 'bg-sky-50 text-sky-700 border-sky-200',
+  A2: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  B1: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  B2: 'bg-violet-50 text-violet-700 border-violet-200',
+  C1: 'bg-amber-50 text-amber-700 border-amber-200',
+  C2: 'bg-rose-50 text-rose-700 border-rose-200',
+  'Chưa có cấp độ': 'bg-slate-50 text-slate-500 border-slate-200',
+  'CHƯA CÓ CẤP ĐỘ': 'bg-slate-50 text-slate-500 border-slate-200',
 };
-
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -90,13 +89,13 @@ const FilterSelect: React.FC<SelectProps> = ({ value, options, onChange, label }
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="appearance-none bg-slate-950 border border-slate-800 text-slate-300 text-xs font-semibold rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:border-red-500 transition-colors cursor-pointer"
+      className="appearance-none bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200 cursor-pointer"
     >
       {options.map((o) => (
         <option key={o} value={o}>{o}</option>
       ))}
     </select>
-    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500 pointer-events-none" />
+    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
   </div>
 );
 
@@ -118,46 +117,53 @@ const UsersList: React.FC = () => {
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  const fetchUsers = useCallback(async (showLoading = true) => {
+    if (showLoading) setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiClient.get<ApiResponse<UserItem[]>>('/users');
+      if (res.data.success && res.data.data) {
+        const normalised = res.data.data.map((u: any): UserItem => ({
+          id: u.id ?? u.Id,
+          username: u.username ?? u.Username ?? '',
+          email: u.email ?? u.Email ?? '',
+          fullName: u.fullName ?? u.FullName ?? '',
+          role: (u.role ?? u.Role) === 'Admin' ? 'Admin' : 'Learner',
+          isLocked: u.isLocked ?? u.IsLocked ?? false,
+          createdAt: u.createdAt ?? u.CreatedAt ?? '',
+          lastLoginDate: u.lastLoginDate ?? u.LastLoginDate ?? null,
+          currentLevel: u.currentLevel ?? u.CurrentLevel ?? u.level ?? u.Level ?? u.learnerProgress?.currentLevel ?? u.LearnerProgress?.currentLevel,
+          progressPercent: u.progressPercent ?? u.ProgressPercent ?? u.learnerProgress?.completedLessonsPercentage ?? u.LearnerProgress?.completedLessonsPercentage,
+          activityScore: u.activityScore ?? u.ActivityScore,
+          activityStatus: u.activityStatus ?? u.ActivityStatus ?? u.learnerProgress?.activityStatus ?? u.LearnerProgress?.activityStatus,
+        }));
+        setUsers(normalised);
+      } else {
+        setErrorMsg(res.data.message || 'Không tìm thấy danh sách người dùng.');
+      }
+    } catch {
+      setErrorMsg('Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.');
+    } finally {
+      if (showLoading) setIsLoading(false);
+    }
+  }, []);
+
   // ── Fetch user list
   useEffect(() => {
-    setIsLoading(true);
-    setErrorMsg(null);
-    apiClient.get<ApiResponse<UserItem[]>>('/users')
-      .then((res) => {
-        if (res.data.success && res.data.data) {
-          // DEBUG — log first raw item to confirm exact JSON key casing from backend
-          if (res.data.data.length > 0) {
-            console.log('[UsersList] raw user[0] from API:', res.data.data[0]);
-          }
+    fetchUsers(true);
+  }, [fetchUsers]);
 
-          // Normalise: .NET may serialise as PascalCase ("LastLoginDate") instead of
-          // camelCase ("lastLoginDate"). We read both so the UI is always correct
-          // regardless of the backend's JsonNamingPolicy setting.
-          const normalised = res.data.data.map((u: any): UserItem => ({
-            id: u.id ?? u.Id,
-            username: u.username ?? u.Username ?? '',
-            email: u.email ?? u.Email ?? '',
-            fullName: u.fullName ?? u.FullName ?? '',
-            role: (u.role ?? u.Role) === 'Admin' ? 'Admin' : 'Learner',
-            isLocked: u.isLocked ?? u.IsLocked ?? false,
-            createdAt: u.createdAt ?? u.CreatedAt ?? '',
-            lastLoginDate: u.lastLoginDate ?? u.LastLoginDate ?? null,
-            currentLevel: u.currentLevel ?? u.CurrentLevel ?? u.level ?? u.Level ?? u.learnerProgress?.currentLevel ?? u.LearnerProgress?.currentLevel,
-            progressPercent: u.progressPercent ?? u.ProgressPercent ?? u.learnerProgress?.completedLessonsPercentage ?? u.LearnerProgress?.completedLessonsPercentage,
-            activityScore: u.activityScore ?? u.ActivityScore,
-            activityStatus: u.activityStatus ?? u.ActivityStatus ?? u.learnerProgress?.activityStatus ?? u.LearnerProgress?.activityStatus,
-          }));
-
-          setUsers(normalised);
-        } else {
-          setErrorMsg(res.data.message || 'Không tìm thấy danh sách người dùng.');
-        }
-      })
-      .catch(() => {
-        setErrorMsg('Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.');
-      })
-      .finally(() => setIsLoading(false));
-  }, []);
+  useEffect(() => {
+    const handleCrudUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      const { entity } = customEvent.detail || {};
+      if (entity === 'User') {
+        fetchUsers(false);
+      }
+    };
+    window.addEventListener('crud:update', handleCrudUpdate);
+    return () => window.removeEventListener('crud:update', handleCrudUpdate);
+  }, [fetchUsers]);
 
   // ── Toggle lock/unlock
   const handleToggleLock = async (user: UserItem) => {
@@ -198,7 +204,6 @@ const UsersList: React.FC = () => {
     });
 
     try {
-      // Attempt to fetch enriched detail — fall back gracefully if endpoint not yet available
       const res = await apiClient.get<ApiResponse<any>>(`/users/${user.id}/details`);
       if (res.data.success && res.data.data) {
         const raw = res.data.data;
@@ -218,13 +223,13 @@ const UsersList: React.FC = () => {
           fullName:        user.fullName,
           email:           user.email,
           role:            user.role,
-          currentLevel:    user.currentLevel,    // Keep the list's resolved level
-          progressPercent: user.progressPercent, // Keep list's progress percentage
+          currentLevel:    user.currentLevel,
+          progressPercent: user.progressPercent,
           history:         historyMapped
         });
       }
     } catch {
-      // Silently keep the base data already set above
+      // Silently keep base details
     } finally {
       setIsDetailLoading(false);
     }
@@ -257,37 +262,36 @@ const UsersList: React.FC = () => {
     return matchSearch && matchLevel && matchActivity && matchRole;
   });
 
-  // ─── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-955 p-6 md:p-10 relative font-sans">
+    <div className="min-h-[calc(100vh-4rem)] bg-slate-50 p-6 md:p-10 relative font-sans">
       <div className="max-w-7xl mx-auto">
 
         {/* ── Page Header ── */}
         <div className="flex items-center gap-4 mb-8">
-          <div className="p-4 bg-red-500/10 text-red-400 rounded-2xl border border-red-500/20">
+          <div className="p-4 bg-teal-50 text-teal-600 rounded-2xl border border-teal-100">
             <Users className="h-8 w-8" />
           </div>
           <div>
-            <h1 className="text-3xl font-extrabold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
               Quản Lý Tài Khoản
             </h1>
-            <p className="text-slate-400 mt-1 text-sm">
+            <p className="text-slate-500 mt-1 text-sm">
               Tìm kiếm, lọc, xem chi tiết và quản lý trạng thái tất cả tài khoản trong hệ thống.
             </p>
           </div>
         </div>
 
         {/* ── Toolbar ── */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 mb-6 flex flex-wrap items-center gap-3">
+        <div className="bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-2xl p-4 mb-6 flex flex-wrap items-center gap-3">
           {/* Search */}
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
               placeholder="Tìm kiếm tên, email, tài khoản..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-500 transition-colors"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-600/10 focus:border-teal-600 transition-all duration-200"
             />
           </div>
 
@@ -317,31 +321,31 @@ const UsersList: React.FC = () => {
 
           {/* Summary count */}
           <span className="ml-auto text-xs text-slate-500 whitespace-nowrap">
-            Hiển thị <span className="font-bold text-slate-300">{filteredUsers.length}</span> / {users.length} tài khoản
+            Hiển thị <span className="font-bold text-slate-800">{filteredUsers.length}</span> / {users.length} tài khoản
           </span>
         </div>
 
         {/* ── Table / States ── */}
         {isLoading ? (
-          <div className="h-64 bg-slate-900 border border-slate-800 rounded-3xl animate-pulse" />
+          <div className="h-64 bg-white border border-slate-100 rounded-3xl animate-pulse" />
         ) : errorMsg ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center max-w-md mx-auto">
-            <div className="mx-auto w-16 h-16 bg-red-500/10 text-red-400 border border-red-500/20 rounded-2xl flex items-center justify-center mb-6">
+          <div className="bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-3xl p-8 text-center max-w-md mx-auto">
+            <div className="mx-auto w-16 h-16 bg-red-50 text-red-650 border border-red-100 rounded-2xl flex items-center justify-center mb-6">
               <AlertTriangle className="h-8 w-8" />
             </div>
-            <h2 className="text-lg font-bold text-slate-100">Đã xảy ra lỗi</h2>
-            <p className="text-slate-450 text-sm mt-2">{errorMsg}</p>
+            <h2 className="text-lg font-bold text-slate-900">Đã xảy ra lỗi</h2>
+            <p className="text-slate-500 text-sm mt-2">{errorMsg}</p>
           </div>
         ) : filteredUsers.length === 0 ? (
-          <div className="text-center bg-slate-900 border border-slate-800 rounded-3xl py-16 text-slate-500">
+          <div className="text-center bg-white border border-slate-100 shadow-xl shadow-slate-200/50 rounded-3xl py-16 text-slate-500">
             Không tìm thấy tài khoản nào phù hợp với bộ lọc đã chọn.
           </div>
         ) : (
-          <div className="bg-slate-900 border border-slate-850 rounded-3xl overflow-hidden shadow-2xl">
+          <div className="bg-white border border-slate-100/80 rounded-3xl overflow-hidden shadow-xl shadow-slate-200/50">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950/40 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <tr className="border-b border-slate-100 bg-slate-50/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                     <th className="p-4 pl-6">ID</th>
                     <th className="p-4">Tài khoản / Họ tên</th>
                     <th className="p-4">Email</th>
@@ -352,39 +356,39 @@ const UsersList: React.FC = () => {
                     <th className="p-4 pr-6 text-center">Hành động</th>
                   </tr>
                 </thead>
-                <tbody className="text-xs text-slate-350 divide-y divide-slate-850">
+                <tbody className="text-xs text-slate-650 divide-y divide-slate-100">
                   {filteredUsers.map((user) => (
-                    <tr key={user.id} className="hover:bg-slate-850/30 transition-colors group">
+                    <tr key={user.id} className="hover:bg-slate-50/50 transition-colors group">
                       {/* ID */}
-                      <td className="p-4 pl-6 font-mono text-slate-500">#{user.id}</td>
+                      <td className="p-4 pl-6 font-mono text-slate-400">#{user.id}</td>
 
                       {/* Username */}
                       <td className="p-4">
-                        <div className="font-bold text-slate-200">{user.username}</div>
+                        <div className="font-bold text-slate-900">{user.username}</div>
                         <div className="text-[10px] text-slate-500 mt-0.5">{user.fullName || '—'}</div>
                         <div className="text-[10px] mt-1 flex items-center gap-1">
                           {user.lastLoginDate ? (
-                            <span className="text-slate-600">
+                            <span className="text-slate-500">
                               Đăng nhập cuối:{' '}
-                              <span className="text-slate-500 font-mono">
+                              <span className="text-slate-600 font-mono">
                                 {new Date(user.lastLoginDate).toLocaleDateString('vi-VN')}
                               </span>
                             </span>
                           ) : (
-                            <span className="text-slate-700 italic">Chưa từng đăng nhập</span>
+                            <span className="text-slate-400 italic">Chưa từng đăng nhập</span>
                           )}
                         </div>
                       </td>
 
                       {/* Email */}
-                      <td className="p-4 font-mono text-slate-400 text-[11px]">{user.email}</td>
+                      <td className="p-4 font-mono text-slate-500 text-[11px]">{user.email}</td>
 
                       {/* Role badge */}
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                           user.role === 'Admin'
-                            ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                            : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                            ? 'bg-red-50 text-red-600 border-red-100'
+                            : 'bg-blue-50 text-blue-600 border-blue-100'
                         }`}>
                           {user.role === 'Admin' ? '👑 Admin' : '🎓 Learner'}
                         </span>
@@ -394,33 +398,33 @@ const UsersList: React.FC = () => {
                       <td className="p-4">
                         {user.role === 'Learner' ? (
                           user.currentLevel ? (
-                            <span className={`px-2.5 py-1 rounded text-xs font-bold border ${LEVEL_COLORS[user.currentLevel] || 'bg-slate-700/20 text-slate-400 border-slate-600/20'}`}>
+                            <span className={`px-2.5 py-1 rounded text-xs font-bold border ${LEVEL_COLORS[user.currentLevel] || 'bg-slate-50 text-slate-500 border-slate-200'}`}>
                               {user.currentLevel}
                             </span>
                           ) : (
-                            <span className="text-slate-600 text-xs">Chưa có</span>
+                            <span className="text-slate-400 text-xs">Chưa có</span>
                           )
                         ) : (
-                          <span className="text-slate-750 text-xs italic">—</span>
+                          <span className="text-slate-400 text-xs italic">—</span>
                         )}
                       </td>
 
                       {/* Activity indicator */}
                       <td className="p-4">
                         {user.role === 'Learner' ? (
-                          <span className={`flex items-center gap-1.5 font-semibold text-[11px] ${isActiveUser(user) ? 'text-emerald-400' : 'text-amber-400'}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${isActiveUser(user) ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                          <span className={`flex items-center gap-1.5 font-semibold text-[11px] ${isActiveUser(user) ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${isActiveUser(user) ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                             {isActiveUser(user) ? 'Tích cực' : 'Ít hoạt động'}
                           </span>
                         ) : (
-                          <span className="text-slate-700 text-[10px] italic">—</span>
+                          <span className="text-slate-400 text-[10px] italic">—</span>
                         )}
                       </td>
 
                       {/* Lock status */}
                       <td className="p-4">
-                        <span className={`flex items-center gap-1.5 font-bold text-[11px] ${user.isLocked ? 'text-red-400' : 'text-emerald-400'}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${user.isLocked ? 'bg-red-400' : 'bg-emerald-400'}`} />
+                        <span className={`flex items-center gap-1.5 font-bold text-[11px] ${user.isLocked ? 'text-red-600' : 'text-emerald-600'}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${user.isLocked ? 'bg-red-500' : 'bg-emerald-500'}`} />
                           {user.isLocked ? 'Đang khóa' : 'Hoạt động'}
                         </span>
                       </td>
@@ -432,7 +436,7 @@ const UsersList: React.FC = () => {
                           <button
                             onClick={() => handleViewDetail(user)}
                             title="Xem chi tiết"
-                            className="p-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 transition-all cursor-pointer"
+                            className="p-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-600 border border-teal-100 transition-all cursor-pointer"
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
@@ -443,8 +447,8 @@ const UsersList: React.FC = () => {
                             title={user.isLocked ? 'Mở khóa' : 'Khóa tài khoản'}
                             className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                               user.isLocked
-                                ? 'bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border-emerald-500/20'
-                                : 'bg-red-600/10 hover:bg-red-600/20 text-red-400 border-red-500/20'
+                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-100'
+                                : 'bg-red-50 hover:bg-red-100 text-red-650 border border-red-100'
                             }`}
                           >
                             {user.isLocked ? <Unlock className="h-3.5 w-3.5" /> : <Ban className="h-3.5 w-3.5" />}
@@ -465,34 +469,34 @@ const UsersList: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Backdrop */}
           <div
-            className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"
+            className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm"
             onClick={closeModal}
           />
 
           {/* Panel */}
-          <div className="relative z-10 w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="relative z-10 w-full max-w-2xl bg-white border border-slate-100 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
 
             {/* Modal header */}
-            <div className="flex items-center justify-between px-6 py-5 border-b border-slate-800 shrink-0">
+            <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-indigo-500 to-blue-400 flex items-center justify-center font-bold text-white text-sm">
+                <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 flex items-center justify-center font-bold text-white text-sm">
                   {selectedUser.username.charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <div className="font-bold text-slate-100">{selectedUser.username}</div>
+                  <div className="font-bold text-slate-900">{selectedUser.username}</div>
                   <div className="text-xs text-slate-500">{selectedUser.email}</div>
                 </div>
               </div>
               <button
                 onClick={closeModal}
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Tabs */}
-            <div className="flex border-b border-slate-800 shrink-0">
+            <div className="flex border-b border-slate-100 shrink-0">
               {([
                 { key: 'progress', label: 'Tiến độ học tập', icon: BarChart3 },
                 { key: 'history',  label: 'Lịch sử học tập', icon: Clock },
@@ -502,8 +506,8 @@ const UsersList: React.FC = () => {
                   onClick={() => setDetailTab(key)}
                   className={`flex items-center gap-2 px-6 py-3.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
                     detailTab === key
-                      ? 'border-indigo-500 text-indigo-400'
-                      : 'border-transparent text-slate-500 hover:text-slate-300'
+                      ? 'border-teal-600 text-teal-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
@@ -513,10 +517,10 @@ const UsersList: React.FC = () => {
             </div>
 
             {/* Tab content */}
-            <div className="overflow-y-auto flex-1 p-6">
+            <div className="overflow-y-auto flex-1 p-6 bg-slate-50/50">
               {isDetailLoading ? (
-                <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-500">
-                  <Loader2 className="h-8 w-8 animate-spin" />
+                <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-450">
+                  <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
                   <span className="text-sm">Đang tải dữ liệu...</span>
                 </div>
               ) : (
@@ -524,14 +528,14 @@ const UsersList: React.FC = () => {
                   {/* ── Tab: Tiến độ học tập ── */}
                   {detailTab === 'progress' && (
                     <div className="space-y-6">
-                      <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-8 flex flex-col items-center justify-center text-center">
-                        <div className="text-sm text-slate-400 mb-3">Cấp độ hiện tại</div>
+                      <div className="bg-white border border-slate-100 shadow-sm rounded-2xl p-8 flex flex-col items-center justify-center text-center">
+                        <div className="text-sm text-slate-500 mb-3">Cấp độ hiện tại</div>
                         {selectedUser.currentLevel ? (
-                          <span className={`px-4 py-2 rounded-xl text-base font-bold border ${LEVEL_COLORS[selectedUser.currentLevel] || 'bg-slate-700/20 text-slate-400 border-slate-600/20'}`}>
+                          <span className={`px-4 py-2 rounded-xl text-base font-bold border ${LEVEL_COLORS[selectedUser.currentLevel] || 'bg-slate-50 text-slate-500 border-slate-200'}`}>
                             {selectedUser.currentLevel}
                           </span>
                         ) : (
-                          <span className="text-slate-600 text-sm">Chưa xác định</span>
+                          <span className="text-slate-400 text-sm">Chưa xác định</span>
                         )}
                       </div>
                     </div>
@@ -545,30 +549,30 @@ const UsersList: React.FC = () => {
                           {selectedUser.history.map((item) => (
                             <div
                               key={item.id}
-                              className="flex items-center justify-between bg-slate-950/60 border border-slate-800 rounded-2xl px-4 py-3"
+                              className="flex items-center justify-between bg-white border border-slate-100 shadow-sm rounded-2xl px-4 py-3"
                             >
                               <div>
-                                <div className="text-sm font-semibold text-slate-200">{item.quizName}</div>
+                                <div className="text-sm font-semibold text-slate-900">{item.quizName}</div>
                                 <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
                                   <Clock className="h-3 w-3" />
                                   {new Date(item.attemptedAt).toLocaleString('vi-VN')}
                                 </div>
                               </div>
                               <div className="flex items-center gap-3 shrink-0">
-                                <span className="font-mono text-sm font-bold text-slate-300">
-                                  {item.score}<span className="text-slate-600">/{item.maxScore}</span>
+                                <span className="font-mono text-sm font-bold text-slate-700">
+                                  {item.score / 10}<span className="text-slate-400">/{item.maxScore}</span>
                                 </span>
                                 {item.passed ? (
-                                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                                 ) : (
-                                  <XCircle className="h-5 w-5 text-red-400" />
+                                  <XCircle className="h-5 w-5 text-red-600" />
                                 )}
                               </div>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <div className="text-center py-12 text-slate-600 text-sm bg-slate-950/40 rounded-2xl border border-slate-800">
+                        <div className="text-center py-12 text-slate-400 text-sm bg-white rounded-2xl border border-slate-100 shadow-sm">
                           Học viên này chưa có lịch sử luyện tập nào.
                         </div>
                       )}

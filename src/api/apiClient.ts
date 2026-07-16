@@ -5,12 +5,13 @@ import axios from 'axios';
 // to https://localhost:7033, bypassing browser self-signed TLS cert issues.
 //
 // When VITE_API_URL is set (e.g. production), Axios targets that URL directly.
-const baseURL = import.meta.env.VITE_API_URL || 'https://localhost:7033/api';
+const baseURL = import.meta.env.VITE_API_URL || '/api';
 
 const apiClient = axios.create({
-  baseURL, // Force-match our running .NET port
+  baseURL,
   timeout: 10000
 });
+
 
 // ── Request Interceptor: Inject JWT token from localStorage ──────────────────
 apiClient.interceptors.request.use(

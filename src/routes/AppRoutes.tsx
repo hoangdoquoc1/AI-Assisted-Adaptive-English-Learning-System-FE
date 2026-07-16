@@ -32,7 +32,7 @@ interface ProtectedRouteProps {
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
   const token = localStorage.getItem('token');
   const userStr = localStorage.getItem('user');
-  
+
   if (!token) {
     // Not authenticated, redirect to login
     return <Navigate to="/login" replace />;
